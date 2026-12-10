@@ -313,8 +313,31 @@ namespace AdminTrayTool.Services
                 "action disable");
         }
 
-        public async Task<GamResult> ReenableChromebookAsync(
-            string serialNumber)
+
+    public async Task<GamResult> ReenableChromebookAsync(
+        string serialNumber)
+    {
+        if (string.IsNullOrWhiteSpace(serialNumber))
+        {
+            return new GamResult
+            {
+                Success = false,
+                Error = "Serial number required."
+            };
+        }
+
+        serialNumber = serialNumber.Trim();
+
+        return await RunGamAsync(
+            $"update cros cros_sn {QuoteArgument(serialNumber)} " +
+            "action reenable");
+    }
+
+
+
+    public async Task<GamResult> DeprovisionChromebookAsync(
+        string serialNumber,
+        string deprovisionAction)
         {
             if (string.IsNullOrWhiteSpace(serialNumber))
             {
@@ -325,12 +348,33 @@ namespace AdminTrayTool.Services
                 };
             }
 
+            string[] allowedActions =
+            [
+                "deprovision_same_model_replace",
+                "deprovision_different_model_replace",
+                "deprovision_retiring_device"
+            ];
+
+            if (!allowedActions.Contains(
+                deprovisionAction,
+                StringComparer.OrdinalIgnoreCase))
+            {
+                return new GamResult
+                {
+                    Success = false,
+                    Error = "Invalid Chromebook deprovisioning reason."
+                };
+            }
+
             serialNumber = serialNumber.Trim();
+            deprovisionAction = deprovisionAction.Trim();
 
             return await RunGamAsync(
                 $"update cros cros_sn {QuoteArgument(serialNumber)} " +
-                "action reenable");
+                $"action {deprovisionAction} " +
+                "acknowledge_device_touch_requirement");
         }
+
 
         public async Task<GamResult> PowerwashChromebookAsync(
             string serialNumber)
