@@ -216,6 +216,9 @@ namespace AdminTrayTool.Forms
             _cmbAction.Items.Add(
                 "Update Asset ID");
 
+            _cmbAction.Items.Add(
+                "Deprovision Chromebook");
+
             _cmbAction.SelectedIndexChanged +=
                 CmbAction_SelectedIndexChanged;
 
@@ -646,79 +649,107 @@ namespace AdminTrayTool.Forms
         // ACTION SELECTION
         // =============================================================
 
-        private async void CmbAction_SelectedIndexChanged(
-            object? sender,
-            EventArgs e)
+
+private async void CmbAction_SelectedIndexChanged(
+    object? sender,
+    EventArgs e)
+    {
+        if (_bulkOperationRunning)
+            return;
+
+        if (_cmbAction == null ||
+            _cmbBulkOrgUnit == null ||
+            _lblBulkOrgUnit == null ||
+            _btnImport == null ||
+            _btnTemplate == null ||
+            _lblStatus == null)
         {
-            if (_bulkOperationRunning)
-                return;
-
-            if (_cmbAction == null ||
-                _cmbBulkOrgUnit == null ||
-                _lblBulkOrgUnit == null ||
-                _btnImport == null ||
-                _btnTemplate == null ||
-                _lblStatus == null)
-            {
-                return;
-            }
-
-            string action =
-                _cmbAction.SelectedItem?.ToString()
-                ?? string.Empty;
-
-            bool hasAction =
-                !string.IsNullOrWhiteSpace(action);
-
-            bool moveToOu =
-                string.Equals(
-                    action,
-                    "Move to OU",
-                    StringComparison.OrdinalIgnoreCase);
-
-            _lblBulkOrgUnit.Visible =
-                hasAction &&
-                moveToOu;
-
-            _cmbBulkOrgUnit.Visible =
-                hasAction &&
-                moveToOu;
-
-            _btnImport.Enabled =
-                hasAction;
-
-            _btnTemplate.Enabled =
-                hasAction;
-
-            if (!hasAction)
-            {
-                _cmbBulkOrgUnit.Items.Clear();
-
-                _lblStatus.Text =
-                    "Select an action to begin.";
-
-                UpdatePerformButton();
-
-                return;
-            }
-
-            if (!moveToOu)
-            {
-                _cmbBulkOrgUnit.Items.Clear();
-
-                _lblStatus.Text =
-                    $"{action} selected.";
-
-                UpdatePerformButton();
-
-                return;
-            }
-
-            if (_loadingOrgUnits)
-                return;
-
-            await LoadBulkOrgUnitsAsync();
+            return;
         }
+
+        string action =
+            _cmbAction.SelectedItem?.ToString()
+            ?? string.Empty;
+
+        bool hasAction =
+            !string.IsNullOrWhiteSpace(action);
+
+        bool moveToOu =
+            string.Equals(
+                action,
+                "Move to OU",
+                StringComparison.OrdinalIgnoreCase);
+
+        bool deprovision =
+            string.Equals(
+                action,
+                "Deprovision Chromebook",
+                StringComparison.OrdinalIgnoreCase);
+
+        _lblBulkOrgUnit.Visible =
+            hasAction && (moveToOu || deprovision);
+
+        _cmbBulkOrgUnit.Visible =
+            hasAction && (moveToOu || deprovision);
+
+        _btnImport.Enabled = hasAction;
+        _btnTemplate.Enabled = hasAction;
+
+        _cmbBulkOrgUnit.Items.Clear();
+
+        if (!hasAction)
+        {
+            _lblBulkOrgUnit.Text =
+                "ORGANISATIONAL UNIT";
+
+            _lblStatus.Text =
+                "Select an action to begin.";
+
+            UpdatePerformButton();
+            return;
+        }
+
+        if (deprovision)
+        {
+            _lblBulkOrgUnit.Text =
+                "DEPROVISION REASON";
+
+            _cmbBulkOrgUnit.Items.Add(
+                "Same-model replacement");
+
+            _cmbBulkOrgUnit.Items.Add(
+                "Different-model replacement");
+
+            _cmbBulkOrgUnit.Items.Add(
+                "Retiring device");
+
+            _cmbBulkOrgUnit.SelectedIndex = -1;
+
+            _lblStatus.Text =
+                "Select a deprovisioning reason.";
+
+            UpdatePerformButton();
+            return;
+        }
+
+        _lblBulkOrgUnit.Text =
+            "ORGANISATIONAL UNIT";
+
+        if (!moveToOu)
+        {
+            _lblStatus.Text =
+                $"{action} selected.";
+
+            UpdatePerformButton();
+            return;
+        }
+
+        if (_loadingOrgUnits)
+            return;
+
+        await LoadBulkOrgUnitsAsync();
+    }
+
 
         // =============================================================
         // ORGANISATIONAL UNIT SELECTION
@@ -1376,105 +1407,95 @@ namespace AdminTrayTool.Forms
         // PERFORM BUTTON STATE
         // =============================================================
 
-        private void UpdatePerformButton()
+
+    private void UpdatePerformButton()
+    {
+        if (_gridDevices == null ||
+            _cmbAction == null ||
+            _btnPerform == null)
         {
-            if (_gridDevices == null ||
-                _cmbAction == null ||
-                _btnPerform == null)
-            {
-                return;
-            }
-
-            if (_bulkOperationRunning)
-            {
-                _btnPerform.Enabled =
-                    false;
-
-                return;
-            }
-
-            string action =
-                _cmbAction.SelectedItem?.ToString()
-                ?? string.Empty;
-
-            if (string.IsNullOrWhiteSpace(action))
-            {
-                _btnPerform.Enabled =
-                    false;
-
-                return;
-            }
-
-            bool hasSelection =
-                _gridDevices.SelectedRows.Count > 0;
-
-            bool moveToOu =
-                string.Equals(
-                    action,
-                    "Move to OU",
-                    StringComparison.OrdinalIgnoreCase);
-
-            bool hasOu =
-                false;
-
-            if (_cmbBulkOrgUnit?.SelectedIndex >= 0)
-            {
-                string selectedOu =
-                    _cmbBulkOrgUnit.SelectedItem?.ToString()
-                    ?? string.Empty;
-
-                hasOu =
-                    !string.IsNullOrWhiteSpace(
-                        selectedOu);
-            }
-
-            bool validAssetIds =
-                true;
-
-            if (string.Equals(
-                action,
-                "Update Asset ID",
-                StringComparison.OrdinalIgnoreCase))
-            {
-                validAssetIds =
-                    _gridDevices.SelectedRows
-                        .Cast<DataGridViewRow>()
-                        .All(
-                            row =>
-                            {
-                                if (row.DataBoundItem
-                                    is not BulkChromebookItem device)
-                                {
-                                    return false;
-                                }
-
-                                return
-                                    !string.IsNullOrWhiteSpace(
-                                        device.RequestedAssetId);
-                            });
-            }
-
-            _btnPerform.Enabled =
-                hasSelection &&
-                validAssetIds &&
-                (!moveToOu || hasOu);
+            return;
         }
+
+        if (_bulkOperationRunning)
+        {
+            _btnPerform.Enabled = false;
+            return;
+        }
+
+        string action =
+            _cmbAction.SelectedItem?.ToString()
+            ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            _btnPerform.Enabled = false;
+            return;
+        }
+
+        bool hasSelection =
+            _gridDevices.SelectedRows.Count > 0;
+
+        bool moveToOu =
+            string.Equals(
+                action,
+                "Move to OU",
+                StringComparison.OrdinalIgnoreCase);
+
+        bool deprovision =
+            string.Equals(
+                action,
+                "Deprovision Chromebook",
+                StringComparison.OrdinalIgnoreCase);
+
+        bool hasSelectionOption =
+            _cmbBulkOrgUnit?.SelectedIndex >= 0 &&
+            !string.IsNullOrWhiteSpace(
+                _cmbBulkOrgUnit.SelectedItem?.ToString());
+
+        bool validAssetIds = true;
+
+        if (string.Equals(
+            action,
+            "Update Asset ID",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            validAssetIds =
+                _gridDevices.SelectedRows
+                    .Cast<DataGridViewRow>()
+                    .All(row =>
+                    {
+                        if (row.DataBoundItem
+                            is not BulkChromebookItem device)
+                        {
+                            return false;
+                        }
+
+                        return !string.IsNullOrWhiteSpace(
+                            device.RequestedAssetId);
+                    });
+        }
+
+        _btnPerform.Enabled =
+            hasSelection &&
+            validAssetIds &&
+            (!moveToOu || hasSelectionOption) &&
+            (!deprovision || hasSelectionOption);
+    }
+
 
         // =============================================================
         // PERFORM ACTION
         // =============================================================
 
+
         private async Task BtnPerform_ClickAsync()
         {
             if (_bulkOperationRunning)
-            {
                 return;
-            }
 
             if (_gridDevices == null || _cmbAction == null)
-            {
                 return;
-            }
 
             string action =
                 _cmbAction.SelectedItem?.ToString() ?? string.Empty;
@@ -1486,15 +1507,16 @@ namespace AdminTrayTool.Forms
                     "Bulk Chromebook Management",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
-
                 return;
             }
 
             List<DataGridViewRow> selectedRows =
-                [.. _gridDevices.Rows
+            [
+                .. _gridDevices.Rows
                     .Cast<DataGridViewRow>()
                     .Where(row => row.Selected && !row.IsNewRow)
-                    .OrderBy(row => row.Index)];
+                    .OrderBy(row => row.Index)
+            ];
 
             if (selectedRows.Count == 0)
             {
@@ -1503,11 +1525,12 @@ namespace AdminTrayTool.Forms
                     "Bulk Chromebook Management",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
-
                 return;
             }
 
             string? selectedOu = null;
+            string? selectedReason = null;
+            string? deprovisionAction = null;
 
             if (action == "Move to OU")
             {
@@ -1517,11 +1540,40 @@ namespace AdminTrayTool.Forms
                 if (string.IsNullOrWhiteSpace(selectedOu))
                 {
                     MessageBox.Show(
-                        "Please select an Organizational Unit.",
+                        "Please select an Organisational Unit.",
                         "Bulk Chromebook Management",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
+                    return;
+                }
+            }
 
+            if (action == "Deprovision Chromebook")
+            {
+                selectedReason =
+                    _cmbBulkOrgUnit?.SelectedItem?.ToString();
+
+                deprovisionAction = selectedReason switch
+                {
+                    "Same-model replacement" =>
+                        "deprovision_same_model_replace",
+
+                    "Different-model replacement" =>
+                        "deprovision_different_model_replace",
+
+                    "Retiring device" =>
+                        "deprovision_retiring_device",
+
+                    _ => null
+                };
+
+                if (string.IsNullOrWhiteSpace(deprovisionAction))
+                {
+                    MessageBox.Show(
+                        "Please select a valid deprovisioning reason.",
+                        "Deprovision Chromebook",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
                     return;
                 }
             }
@@ -1531,7 +1583,8 @@ namespace AdminTrayTool.Forms
                 foreach (DataGridViewRow row in selectedRows)
                 {
                     string requestedAssetId =
-                        row.Cells["RequestedAssetId"].Value?.ToString() ?? string.Empty;
+                        row.Cells["RequestedAssetId"].Value?.ToString()
+                        ?? string.Empty;
 
                     if (string.IsNullOrWhiteSpace(requestedAssetId))
                     {
@@ -1540,29 +1593,97 @@ namespace AdminTrayTool.Forms
                             "Bulk Chromebook Management",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Warning);
-
                         return;
                     }
                 }
             }
 
-            DialogResult confirmation =
-                MessageBox.Show(
-                    $"You are about to perform '{action}' on {selectedRows.Count} device(s).\r\n\r\n" +
-                    "The action will be performed in the order shown in the list.\r\n\r\n" +
-                    "Do you want to continue?",
-                    "Confirm Bulk Action",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning);
-
-            if (confirmation != DialogResult.Yes)
+            // First confirmation: irreversible operation.
+            if (action == "Deprovision Chromebook")
             {
-                return;
+                DialogResult irreversibleConfirmation =
+                    MessageBox.Show(
+                        $"WARNING: You are about to deprovision " +
+                        $"{selectedRows.Count} Chromebook(s).\r\n\r\n" +
+                        $"Reason: {selectedReason}\r\n\r\n" +
+                        "Deprovisioning removes these devices from " +
+                        "Google management. This is not the same as " +
+                        "disabling a Chromebook.\r\n\r\n" +
+                        "Make sure these devices are intended to be " +
+                        "permanently deprovisioned.\r\n\r\n" +
+                        "Do you want to continue?",
+                        "Confirm Irreversible Deprovisioning",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2);
+
+                if (irreversibleConfirmation != DialogResult.Yes)
+                    return;
+
+                // Second confirmation: explicit GAM acknowledgement.
+                DialogResult touchAcknowledgement =
+                    MessageBox.Show(
+                        "DEVICE-TOUCH REQUIREMENT ACKNOWLEDGEMENT\r\n\r\n" +
+                        "GAM requires the following acknowledgement " +
+                        "for this operation:\r\n\r\n" +
+                        "acknowledge_device_touch_requirement\r\n\r\n" +
+                        "By selecting YES, you confirm that you understand " +
+                        "this requirement and authorise the application " +
+                        "to include this acknowledgement in every " +
+                        "deprovisioning command.\r\n\r\n" +
+                        "Do you explicitly acknowledge this requirement?",
+                        "Confirm Device-Touch Requirement",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2);
+
+                if (touchAcknowledgement != DialogResult.Yes)
+                    return;
+            }
+            else
+            {
+                DialogResult confirmation =
+                    MessageBox.Show(
+                        $"You are about to perform '{action}' on " +
+                        $"{selectedRows.Count} device(s).\r\n\r\n" +
+                        "The action will be performed in the order " +
+                        "shown in the list.\r\n\r\n" +
+                        "Do you want to continue?",
+                        "Confirm Bulk Action",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2);
+
+                if (confirmation != DialogResult.Yes)
+                    return;
+            }
+
+            // Record the selected reason against every selected device.
+            if (action == "Deprovision Chromebook")
+            {
+                foreach (DataGridViewRow row in selectedRows)
+                {
+                    string serialNumber =
+                        row.Cells["SerialNumber"].Value?.ToString()
+                        ?? string.Empty;
+
+                    BulkChromebookItem? device =
+                        _devices.FirstOrDefault(
+                            item => string.Equals(
+                                item.SerialNumber,
+                                serialNumber,
+                                StringComparison.OrdinalIgnoreCase));
+
+                    if (device != null)
+                    {
+                        device.DeprovisionReason = selectedReason!;
+                    }
+                }
             }
 
             _bulkOperationRunning = true;
 
-            SetControlsForBulkOperation(true);
+            SetControlsForBulkOperation(false);
 
             _progressBar.Minimum = 0;
             _progressBar.Maximum = selectedRows.Count;
@@ -1578,7 +1699,8 @@ namespace AdminTrayTool.Forms
                     DataGridViewRow row = selectedRows[i];
 
                     string serialNumber =
-                        row.Cells["SerialNumber"].Value?.ToString() ?? string.Empty;
+                        row.Cells["SerialNumber"].Value?.ToString()
+                        ?? string.Empty;
 
                     BulkChromebookItem? device =
                         _devices.FirstOrDefault(
@@ -1592,10 +1714,10 @@ namespace AdminTrayTool.Forms
                         failureCount++;
 
                         row.Cells["Result"].Value = "FAILED";
-                        row.Cells["Error"].Value = "Device could not be found in the imported list.";
+                        row.Cells["Error"].Value =
+                            "Device could not be found in the imported list.";
 
                         _progressBar.Value = i + 1;
-
                         continue;
                     }
 
@@ -1607,182 +1729,86 @@ namespace AdminTrayTool.Forms
 
                     try
                     {
+                        GamResult result;
+
                         switch (action)
                         {
                             case "Disable Chromebook":
-                                {
-                                    var result =
-                                        await _gamService.DisableChromebookAsync(
-                                            device.SerialNumber);
-
-                                    if (result.Success)
-                                    {
-                                        device.Result = "SUCCESS";
-                                        device.Status = "COMPLETED";
-                                        successCount++;
-                                    }
-                                    else
-                                    {
-                                        device.Result = "FAILED";
-                                        device.Status = "FAILED";
-                                        device.Error =
-                                            result.Error ??
-                                            result.Output ??
-                                            "GAM command failed.";
-
-                                        failureCount++;
-                                    }
-
-                                    break;
-                                }
+                                result =
+                                    await _gamService.DisableChromebookAsync(
+                                        device.SerialNumber);
+                                break;
 
                             case "Re-enable Chromebook":
-                                {
-                                    var result =
-                                        await _gamService.ReenableChromebookAsync(
-                                            device.SerialNumber);
-
-                                    if (result.Success)
-                                    {
-                                        device.Result = "SUCCESS";
-                                        device.Status = "COMPLETED";
-                                        successCount++;
-                                    }
-                                    else
-                                    {
-                                        device.Result = "FAILED";
-                                        device.Status = "FAILED";
-                                        device.Error =
-                                            result.Error ??
-                                            result.Output ??
-                                            "GAM command failed.";
-
-                                        failureCount++;
-                                    }
-
-                                    break;
-                                }
+                                result =
+                                    await _gamService.ReenableChromebookAsync(
+                                        device.SerialNumber);
+                                break;
 
                             case "Move to OU":
-                                {
-                                    var result =
-                                        await _gamService.MoveChromebookToOuAsync(
-                                            device.SerialNumber,
-                                            selectedOu!);
-
-                                    if (result.Success)
-                                    {
-                                        device.Result = "SUCCESS";
-                                        device.Status = "COMPLETED";
-                                        successCount++;
-                                    }
-                                    else
-                                    {
-                                        device.Result = "FAILED";
-                                        device.Status = "FAILED";
-                                        device.Error =
-                                            result.Error ??
-                                            result.Output ??
-                                            "GAM command failed.";
-
-                                        failureCount++;
-                                    }
-
-                                    break;
-                                }
+                                result =
+                                    await _gamService.MoveChromebookToOuAsync(
+                                        device.SerialNumber,
+                                        selectedOu!);
+                                break;
 
                             case "Powerwash":
-                                {
-                                    var result =
-                                        await _gamService.PowerwashChromebookAsync(
-                                            device.SerialNumber);
-
-                                    if (result.Success)
-                                    {
-                                        device.Result = "SUCCESS";
-                                        device.Status = "COMPLETED";
-                                        successCount++;
-                                    }
-                                    else
-                                    {
-                                        device.Result = "FAILED";
-                                        device.Status = "FAILED";
-                                        device.Error =
-                                            result.Error ??
-                                            result.Output ??
-                                            "GAM command failed.";
-
-                                        failureCount++;
-                                    }
-
-                                    break;
-                                }
+                                result =
+                                    await _gamService.PowerwashChromebookAsync(
+                                        device.SerialNumber);
+                                break;
 
                             case "Clear Profiles":
-                                {
-                                    var result =
-                                        await _gamService.ClearChromebookProfilesAsync(
-                                            device.SerialNumber);
-
-                                    if (result.Success)
-                                    {
-                                        device.Result = "SUCCESS";
-                                        device.Status = "COMPLETED";
-                                        successCount++;
-                                    }
-                                    else
-                                    {
-                                        device.Result = "FAILED";
-                                        device.Status = "FAILED";
-                                        device.Error =
-                                            result.Error ??
-                                            result.Output ??
-                                            "GAM command failed.";
-
-                                        failureCount++;
-                                    }
-
-                                    break;
-                                }
+                                result =
+                                    await _gamService.ClearChromebookProfilesAsync(
+                                        device.SerialNumber);
+                                break;
 
                             case "Update Asset ID":
+                                string requestedAssetId =
+                                    device.RequestedAssetId ?? string.Empty;
+
+                                result =
+                                    await _gamService.UpdateAnnotatedAssetIdAsync(
+                                        device.SerialNumber,
+                                        requestedAssetId);
+
+                                if (result.Success)
                                 {
-                                    string requestedAssetId =
-                                        device.RequestedAssetId ?? string.Empty;
-
-                                    var result =
-                                        await _gamService.UpdateAnnotatedAssetIdAsync(
-                                            device.SerialNumber,
-                                            requestedAssetId);
-
-                                    if (result.Success)
-                                    {
-                                        device.Result = "SUCCESS";
-                                        device.Status = "COMPLETED";
-                                        device.AssetId = requestedAssetId;
-                                        successCount++;
-                                    }
-                                    else
-                                    {
-                                        device.Result = "FAILED";
-                                        device.Status = "FAILED";
-                                        device.Error =
-                                            result.Error ??
-                                            result.Output ??
-                                            "GAM command failed.";
-
-                                        failureCount++;
-                                    }
-
-                                    break;
+                                    device.AssetId = requestedAssetId;
                                 }
 
-                            default:
-                                device.Result = "FAILED";
-                                device.Status = "FAILED";
-                                device.Error = "Unknown action.";
-                                failureCount++;
                                 break;
+
+                            case "Deprovision Chromebook":
+                                result =
+                                    await _gamService.DeprovisionChromebookAsync(
+                                        device.SerialNumber,
+                                        deprovisionAction!);
+                                break;
+
+                            default:
+                                throw new InvalidOperationException(
+                                    "Unknown bulk action.");
+                        }
+
+                        if (result.Success)
+                        {
+                            device.Result = "SUCCESS";
+                            device.Status = "COMPLETED";
+                            successCount++;
+                        }
+                        else
+                        {
+                            device.Result = "FAILED";
+                            device.Status = "FAILED";
+
+                            device.Error =
+                                string.IsNullOrWhiteSpace(result.CombinedOutput)
+                                    ? "GAM command failed."
+                                    : result.CombinedOutput;
+
+                            failureCount++;
                         }
                     }
                     catch (Exception ex)
@@ -1790,6 +1816,7 @@ namespace AdminTrayTool.Forms
                         device.Result = "FAILED";
                         device.Status = "FAILED";
                         device.Error = ex.Message;
+
                         failureCount++;
                     }
 
@@ -1804,7 +1831,7 @@ namespace AdminTrayTool.Forms
             {
                 _bulkOperationRunning = false;
 
-                SetControlsForBulkOperation(false);
+                SetControlsForBulkOperation(true);
 
                 _progressBar.Value = _progressBar.Maximum;
             }
@@ -1812,6 +1839,9 @@ namespace AdminTrayTool.Forms
             MessageBox.Show(
                 "Bulk action completed.\r\n\r\n" +
                 $"Action: {action}\r\n" +
+                (action == "Deprovision Chromebook"
+                    ? $"Reason: {selectedReason}\r\n"
+                    : string.Empty) +
                 $"Successful: {successCount}\r\n" +
                 $"Failed: {failureCount}\r\n" +
                 $"Total: {selectedRows.Count}",
@@ -1821,6 +1851,7 @@ namespace AdminTrayTool.Forms
                     ? MessageBoxIcon.Information
                     : MessageBoxIcon.Warning);
         }
+
 
         // =============================================================
         // UI CONTROL STATE
@@ -1992,7 +2023,7 @@ namespace AdminTrayTool.Forms
                         dialog.FileName);
 
                 writer.WriteLine(
-                    "SerialNumber,Status,CurrentAssetId,NewAssetId,Result,Error");
+                    "SerialNumber,Status,CurrentAssetId,NewAssetId,DeprovisionReason,Result,Error");
 
                 foreach (BulkChromebookItem device
                     in _devices)
@@ -2002,6 +2033,7 @@ namespace AdminTrayTool.Forms
                         $"{CsvEscape(device.Status)}," +
                         $"{CsvEscape(device.AssetId)}," +
                         $"{CsvEscape(device.RequestedAssetId)}," +
+                        $"{CsvEscape(device.DeprovisionReason)}," +
                         $"{CsvEscape(device.Result)}," +
                         $"{CsvEscape(device.Error)}");
                 }
@@ -2093,6 +2125,9 @@ namespace AdminTrayTool.Forms
             string.Empty;
 
         public string Error { get; set; } =
+            string.Empty;
+
+        public string DeprovisionReason { get; set; } =
             string.Empty;
     }
 }
