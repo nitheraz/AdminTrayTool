@@ -40,6 +40,20 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      # ========================================
+      # Install WiX Toolset
+      # ========================================
+
+      - name: Install WiX Toolset 3.14.1
+        shell: powershell
+        run: |
+          choco install wixtoolset --version=3.14.1.20250415 -y --no-progress
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "WiX Toolset installation failed."
+          }
+
+          Write-Host "WiX Toolset 3.14.1 installed."
 
       # ========================================
       # Determine version
